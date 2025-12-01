@@ -487,6 +487,38 @@ public:
         return false;
     }
 };
+std::vector<std::string> getDomainsFromDB(const std::string &category) {
+    sqlite3* DB;
+    sqlite3_stmt* stmt;
+    std::vector<std::string> domains;
+
+    if (sqlite3_open("mydb.db", &DB) != SQLITE_OK) {
+        std::cerr << "Error opening DB: " << sqlite3_errmsg(DB) << std::endl;
+        return domains;
+    }
+
+    const char* sql = "SELECT domain FROM domains WHERE category = ?;";
+
+    if (sqlite3_prepare_v2(DB, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        std::cerr << "SQL prepare error: " << sqlite3_errmsg(DB) << std::endl;
+        sqlite3_close(DB);
+        return domains;
+    }
+
+    sqlite3_bind_text(stmt, 1, category.c_str(), -1, SQLITE_TRANSIENT);
+
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const unsigned char* txt = sqlite3_column_text(stmt, 0);
+        if (txt != nullptr)
+            domains.push_back(reinterpret_cast<const char*>(txt));
+    }
+
+    sqlite3_finalize(stmt);
+    sqlite3_close(DB);
+
+    return domains;
+}
+
 // FirewallManager class
 class FirewallManager {
 private:
@@ -535,7 +567,7 @@ public:
     FirewallManager(const string& interface = "eth0") : sniffer(interface, this), threatIntel(THREAT_INTEL_API) {
         initializeNeuralNetwork();
         curl = curl_easy_init();
-        if (!curl) Logger::log("CURL initialization failed.", Logger::ERROR);
+        if (!curl) Logger::log("CURL initialization failed.", Logger::ERROR)
         loadBlockedIPs();
         loadBlockedDomains();
         blockedIPsPtr = &blockedIPs;
@@ -718,201 +750,25 @@ public:
     }
     void blockCategory(const string& category) {
     lock_guard<mutex> lock(globalMutex);
-    vector<string> domains;
-    if (category == "sports") {
-        domains = {"espn.com", "nfl.com", "nba.com", "cbssports.com", "mlb.com",
-                   "nhl.com", "foxsports.com", "si.com", "bleacherreport.com",
-                   "sportingnews.com", "nbcsports.com", "theathletic.com",
-                   "sbnation.com", "goal.com", "skysports.com", "eurosport.com",
-                   "sportbible.com", "deadspin.com", "yardbarker.com", "thescore.com",
-                   "espncricinfo.com", "cricket.com.au", "fifa.com", "uefa.com",
-                   "olympics.com", "golf.com", "pgatour.com", "tennis.com",
-                   "atptour.com", "wtatennis.com", "runnersworld.com", "bicycling.com",
-                   "swimmingworldmagazine.com", "espnfc.com", "mlssoccer.com",
-                   "nascar.com", "formula1.com", "motorsport.com", "cyclingnews.com",
-                   "boxingscene.com", "mmafighting.com", "sherdog.com", "rugbypass.com",
-                   "worldrugby.org", "hockeynews.com", "lacrossetribune.com",
-                   "trackandfieldnews.com", "sport360.com", "talksport.com",
-                   "givemesport.com", "sportstar.thehindu.com", "90min.com"};
-    } else if (category == "news") {
-        domains = {"cnn.com", "bbc.com", "nytimes.com", "reuters.com",
-                   "theguardian.com", "apnews.com", "npr.org", "aljazeera.com",
-                   "wsj.com", "washingtonpost.com", "bloomberg.com", "ft.com",
-                   "abcnews.go.com", "cbsnews.com", "nbcnews.com", "usatoday.com",
-                   "foxnews.com", "newsweek.com", "time.com", "huffpost.com",
-                   "politico.com", "axios.com", "vox.com", "slate.com",
-                   "thehill.com", "nypost.com", "dailymail.co.uk", "telegraph.co.uk",
-                   "independent.co.uk", "mirror.co.uk", "express.co.uk", "skynews.com",
-                   "cnbc.com", "forbes.com", "businessinsider.com", "news.com.au",
-                   "smh.com.au", "theage.com.au", "japantimes.co.jp", "france24.com",
-                   "dw.com", "rt.com", "spiegel.de", "lemonde.fr", "elpais.com",
-                   "timesofindia.indiatimes.com", "hindustantimes.com", "straitstimes.com",
-                   "scmp.com", "nationalpost.com", "globeandmail.com"};
-    } else if (category == "technology") {
-        domains = {"techcrunch.com", "wired.com", "theverge.com", "arstechnica.com",
-                   "cnet.com", "engadget.com", "gizmodo.com", "zdnet.com",
-                   "techradar.com", "mashable.com", "venturebeat.com", "digitaltrends.com",
-                   "thenextweb.com", "geekwire.com", "bgr.com", "slashgear.com",
-                   "tomshardware.com", "anandtech.com", "pcmag.com", "computerworld.com",
-                   "itworld.com", "infoworld.com", "networkworld.com", "techrepublic.com",
-                   "gadgethacks.com", "makeuseof.com", "howtogeek.com", "lifehacker.com",
-                   "androidauthority.com", "9to5mac.com", "9to5google.com",
-                   "androidcentral.com", "appleinsider.com", "pocket-lint.com",
-                   "trustedreviews.com", "techspot.com", "extremetech.com",
-                   "hardwarezone.com", "overclock.net", "linustechtips.com",
-                   "arstechnica.co.uk", "techadvisor.com", "windowscentral.com",
-                   "macrumors.com", "droid-life.com", "phonearena.com", "gsmarena.com",
-                   "xda-developers.com", "ventureburn.com", "siliconangle.com",
-                   "betanews.com"};
-    } else if (category == "entertainment") {
-        domains = {"variety.com", "hollywoodreporter.com", "ew.com", "tmz.com",
-                   "eonline.com", "vulture.com", "deadline.com", "rollingstone.com",
-                   "billboard.com", "mtv.com", "people.com", "usmagazine.com",
-                   "etonline.com", "accessonline.com", "popsugar.com", "justjared.com",
-                   "screenrant.com", "collider.com", "indiewire.com", "slashfilm.com",
-                   "cinemablend.com", "movieweb.com", "comingsoon.net", "joblo.com",
-                   "fandango.com", "rottentomatoes.com", "metacritic.com", "imdb.com",
-                   "tvguide.com", "tvline.com", "teenvogue.com", "vanityfair.com",
-                   "gq.com", "vogue.com", "elle.com", "harpersbazaar.com",
-                   "cosmopolitan.com", "glamour.com", "instyle.com", "esquire.com",
-                   "nme.com", "pitchfork.com", "stereogum.com", "consequence.net",
-                   "avclub.com", "denofgeek.com", "screendaily.com", "thewrap.com",
-                   "bustle.com", "refinery29.com", "complex.com"};
-    } else if (category == "finance") {
-        domains = {"bloomberg.com", "cnbc.com", "marketwatch.com", "forbes.com",
-                   "businessinsider.com", "ft.com", "wsj.com", "investopedia.com",
-                   "fool.com", "barrons.com", "kiplinger.com", "money.cnn.com",
-                   "thestreet.com", "morningstar.com", "seekingalpha.com", "zacks.com",
-                   "benzinga.com", "nasdaq.com", "nyse.com", "investorplace.com",
-                   "financialpost.com", "economist.com", "moneycontrol.com",
-                   "livemint.com", "etf.com", "bankrate.com", "nerdwallet.com",
-                   "creditkarma.com", "smartasset.com", "thebalance.com",
-                   "valuepenguin.com", "moneycrashers.com", "business-standard.com",
-                   "economictimes.indiatimes.com", "finance.yahoo.com", "cnbctv18.com",
-                   "marketrealist.com", "themotleyfool.com", "tipranks.com",
-                   "barchart.com", "tradingview.com", "investing.com", "finviz.com",
-                   "stockcharts.com", "bloombergquint.com", "moneyweek.com",
-                   "financialexpress.com", "ibtimes.com", "dailyfx.com",
-                   "fxstreet.com", "forexlive.com"};
-    } else if (category == "health") {
-        domains = {"webmd.com", "mayoclinic.org", "healthline.com", "medscape.com",
-                   "nih.gov", "cdc.gov", "who.int", "medicalnewstoday.com",
-                   "everydayhealth.com", "health.com", "menshealth.com", "womenshealthmag.com",
-                   "prevention.com", "verywellhealth.com", "psychologytoday.com",
-                   "healthgrades.com", "drugs.com", "rxlist.com", "merckmanuals.com",
-                   "medlineplus.gov", "livestrong.com", "self.com", "shape.com",
-                   "eatingwell.com", "myfitnesspal.com", "fitbit.com", "mensjournal.com",
-                   "runnersworld.com", "yogajournal.com", "mindbodygreen.com",
-                   "health.harvard.edu", "clevelandclinic.org", "hopkinsmedicine.org",
-                   "diabetes.org", "heart.org", "cancer.org", "arthritis.org",
-                   "psychcentral.com", "verywellmind.com", "verywellfit.com",
-                   "nutrition.org", "eatright.org", "foodnetwork.com", "cookinglight.com",
-                   "bonappetit.com", "epicurious.com", "seriouseats.com", "healthcentral.com",
-                   "spine-health.com", "sleepfoundation.org", "drweil.com"};
-    } else if (category == "travel") {
-        domains = {"tripadvisor.com", "lonelyplanet.com", "expedia.com", "booking.com",
-                   "kayak.com", "travelandleisure.com", "cntraveler.com", "fodors.com",
-                   "frommers.com", "roughguides.com", "skyscanner.com", "orbitz.com",
-                   "travelocity.com", "hotels.com", "agoda.com", "trivago.com",
-                   "viator.com", "airbnb.com", "vrbo.com", "homeaway.com",
-                   "nationalgeographic.com", "atlasobscura.com", "thepointsguy.com",
-                   "travelzoo.com", "ricksteves.com", "budgettravel.com", "afar.com",
-                   "matadornetwork.com", "nomadicmatt.com", "travelpulse.com",
-                   "smartertravel.com", "oyster.com", "jetsetter.com", "luxurytraveladvisor.com",
-                   "condenasttraveller.com", "travelweekly.com", "wanderlust.co.uk",
-                   "cntraveller.in", "backpacker.com", "outsideonline.com",
-                   "adventure.com", "tourradar.com", "intrepidtravel.com", "gadventures.com",
-                   "cruisecritic.com", "cruise.com", "vacationstogo.com", "cruiseline.com",
-                   "travelchannel.com", "flightaware.com", "seatguru.com"};
-    } else if (category == "education") {
-        domains = {"coursera.org", "edx.org", "khanacademy.org", "udemy.com",
-                   "futurelearn.com", "pluralsight.com", "skillshare.com", "lynda.com",
-                   "codecademy.com", "udacity.com", "brilliant.org", "masterclass.com",
-                   "study.com", "chegg.com", "quizlet.com", "duolingo.com",
-                   "memrise.com", "brainly.com", "sparknotes.com", "cliffnotes.com",
-                   "openculture.com", "ted.com", "mit.edu", "stanford.edu",
-                   "harvard.edu", "yale.edu", "ox.ac.uk", "cam.ac.uk", "edx.org",
-                   "open.edu", "academic.oup.com", "jstor.org", "scholar.google.com",
-                   "researchgate.net", "academia.edu", "springer.com", "elsevier.com",
-                   "wiley.com", "tandfonline.com", "sagepub.com", "eric.ed.gov",
-                   "nces.ed.gov", "education.com", "scholastic.com", "pbslearningmedia.org",
-                   "nationalgeographic.org", "britannica.com", "merriam-webster.com",
-                   "dictionary.com", "thesaurus.com", "grammarly.com"};
-    } else if (category == "lifestyle") {
-        domains = {"popsugar.com", "refinery29.com", "bustle.com", "elle.com",
-                   "vogue.com", "gq.com", "esquire.com", "harpersbazaar.com",
-                   "cosmopolitan.com", "glamour.com", "instyle.com", "teenvogue.com",
-                   "marthastewart.com", "realsimple.com", "betterhomesandgardens.com",
-                   "hgtv.com", "housebeautiful.com", "architecturaldigest.com",
-                   "dwell.com", "apartmenttherapy.com", "elledecor.com", "veranda.com",
-                   "goodhousekeeping.com", "countryliving.com", "southernliving.com",
-                   "myrecipes.com", "epicurious.com", "bonappetit.com", "seriouseats.com",
-                   "foodandwine.com", "delish.com", "thekitchn.com", "allrecipes.com",
-                   "foodnetwork.com", "cookinglight.com", "tasteofhome.com",
-                   "purewow.com", "goop.com", "mindbodygreen.com", "wellandgood.com",
-                   "thecut.com", "manrepeller.com", "whowhatwear.com", "fashionista.com",
-                   "racked.com", "stylecaster.com", "byrdie.com", "cupcakesandcashmere.com",
-                   "lovelyish.com", "theeverygirl.com", "galmeetsglam.com"};
-    } else if (category == "science") {
-        domains = {"sciencemag.org", "nature.com", "sciencedaily.com", "scientificamerican.com",
-                   "newscientist.com", "livescience.com", "space.com", "astronomy.com",
-                   "discovermagazine.com", "popsci.com", "nationalgeographic.com",
-                   "smithsonianmag.com", "sciencenews.org", "phys.org", "arstechnica.com",
-                   "wired.com", "the-scientist.com", "eurekalert.org", "sciencedirect.com",
-                   "plos.org", "frontiersin.org", "springer.com", "elsevier.com",
-                   "researchgate.net", "pubmed.ncbi.nlm.nih.gov", "scholar.google.com",
-                   "nasa.gov", "esa.int", "cern.ch", "quantum.gov", "energy.gov",
-                   "noaa.gov", "usgs.gov", "nih.gov", "nsf.gov", "sciencenewsforstudents.org",
-                   "askascientist.com", "sciencefocus.com", "cosmosmagazine.com",
-                   "sciencealert.com", "futurism.com", "quantamagazine.org",
-                   "newatlas.com", "sciencetimes.com", "theconversation.com",
-                   "nautil.us", "sciencefriday.com", "skyandtelescope.com",
-                   "earthsky.org", "universetoday.com", "physicsworld.com"};
-    } else if (category == "gaming") {
-        domains = {"ign.com", "gamespot.com", "polygon.com", "kotaku.com",
-                   "eurogamer.net", "pcgamer.com", "rockpapershotgun.com", "gamesradar.com",
-                   "gameinformer.com", "destructoid.com", "joystiq.com", "shacknews.com",
-                   "vg247.com", "escapistmagazine.com", "gamezebo.com", "toucharcade.com",
-                   "pocketgamer.com", "nintendolife.com", "pushsquare.com", "purexbox.com",
-                   "gamesindustry.biz", "gamasutra.com", "venturebeat.com", "mmorpg.com",
-                   "rpgsite.net", "dualshockers.com", "wccftech.com", "thegamer.com",
-                   "gamepur.com", "gamingbolt.com", "techraptor.net", "hardcoregamer.com",
-                   "gamecrate.com", "playstationlifestyle.net", "xboxachievements.com",
-                   "trueachievements.com", "truegaming.net", "gameskinny.com",
-                   "gameranx.com", "gamerevolution.com", "n4g.com", "gamespark.com",
-                   "gamefront.com", "gamersheroes.com", "gamerant.com", "gamespew.com",
-                   "indiegamewebsite.com", "indiegamesplus.com", "freegames.com",
-                   "epicgames.com", "steamcommunity.com"};
-    } else if (category == "food") {
-        domains = {"foodnetwork.com", "bonappetit.com", "epicurious.com", "seriouseats.com",
-                   "allrecipes.com", "thekitchn.com", "delish.com", "tasteofhome.com",
-                   "foodandwine.com", "cookinglight.com", "myrecipes.com", "eatingwell.com",
-                   "saveur.com", "food52.com", "smittenkitchen.com", "seriouseats.com",
-                   "yummly.com", "bbcgoodfood.com", "jamieoliver.com", "nigella.com",
-                   "marthastewart.com", "pioneerwoman.com", "halfbakedharvest.com",
-                   "pinchofyum.com", "budgetbytes.com", "minimalistbaker.com",
-                   "sallysbakingaddiction.com", "joyofbaking.com", "kingarthurbaking.com",
-                   "tasty.co", "deliaonline.com", "greatbritishchefs.com", "gourmettraveller.com.au",
-                   "taste.com.au", "foodrepublic.com", "eater.com", "thespruceeats.com",
-                   "simplyrecipes.com", "cookieandkate.com", "loveandlemons.com",
-                   "101cookbooks.com", "ohsheglows.com", "downshiftology.com",
-                   "themediterraneandish.com", "skinnytaste.com", "gimmesomeoven.com",
-                   "averiecooks.com", "cafedelites.com", "damn-delicious.com",
-                   "bakingmischief.com", "justonecookbook.com", "recipetineats.com"};
-    } else if (category == "fashion") {
-        domains = {"vogue.com", "elle.com", "harpersbazaar.com", "gq.com",
-                   "esquire.com", "instyle.com", "cosmopolitan.com", "glamour.com",
-                   "teenvogue.com", "whowhatwear.com", "fashionista.com", "thecut.com",
-                   "manrepeller.com", "stylecaster.com", "byrdie.com", "refinery29.com",
-                   "popsugar.com", "bustle.com", "racked.com", "coveteur.com",
-                   "elleuk.com", "vogue.co.uk", "harpersbazaar.com.au", "vogue.in",
-                   "gqindia.in", "ellecanada.com", "fashionmagazine.com", "vogue.fr",
-                   "elle.fr", "gqmagazine.fr", "vogue.it", "elle.it", "vogue.es",
-                   "elle.es", "gq.com.au", "vogue.com.au", "whowhatwear.co.uk",
-                   "net-a-porter.com", "farfetch.com", "ssense.com", "matchesfashion.com",
-                   "mytheresa.com", "modaoperandi.com", "shopstyle.com", "revolve.com",
-                   "zara.com", "hm.com", "uniqlo.com", "nordstrom.com", "saksfifthavenue.com",
-                   "bloomingdales.com"};
+
+    vector<string> domains = getDomainsFromDB(category);
+
+    if (domains.empty()) {
+        cout << "No domains found for category: " << category << endl;
+        Logger::log("No domains found in DB for category: " + category, Logger::WARNING);
+        return;
+    }
+
+    cout << "Blocking category: " << category 
+         << " (" << domains.size() << " domains)" << endl;
+
+    for (const string& domain : domains) {
+        blockDomain(domain, category);
+    }
+
+    Logger::log("Category blocked: " + category, Logger::INFO);
+}
+
     } else {
         Logger::log("Category " + category + " not supported.", Logger::WARNING);
         cout << "Category " + category + " not supported." << endl;
@@ -925,19 +781,24 @@ public:
     }
    
     void unblockCategory(const string& category) {
-        lock_guard<mutex> lock(globalMutex);
-        vector<string> domainsToUnblock;
-        for (const auto& pair : blockedDomains) {
-            if (pair.second.category == category) {
-                domainsToUnblock.push_back(pair.first);
-            }
-        }
-        for (const auto& domain : domainsToUnblock) {
-            unblockDomain(domain);
-        }
-        Logger::log("Unblocked all domains in category: " + category, Logger::INFO);
-        cout << "Unblocked all domains in category: " + category << endl;
+    lock_guard<mutex> lock(globalMutex);
+
+    vector<string> domains = getDomainsFromDB(category);
+
+    if (domains.empty()) {
+        cout << "No domains found for category: " << category << endl;
+        return;
     }
+
+    cout << "Unblocking category: " << category << endl;
+
+    for (const string& domain : domains) {
+        unblockDomain(domain);
+    }
+
+    Logger::log("Category unblocked: " + category, Logger::INFO);
+}
+
     void exportBlockedIPsToCSV(const string& filename) {
         ofstream file(filename);
         if (!file.is_open()) {
